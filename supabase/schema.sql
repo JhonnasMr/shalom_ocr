@@ -9,8 +9,14 @@ create table if not exists public.boletas_envios (
   nombre_principal text null,
   storage_path text not null,
   public_url text null,
+  credibilidad integer null check (credibilidad is null or (credibilidad >= 0 and credibilidad <= 100)),
   created_at timestamptz not null default now()
 );
+
+-- Migración segura para tablas existentes creadas antes de agregar `credibilidad`
+alter table public.boletas_envios
+  add column if not exists credibilidad integer null
+  check (credibilidad is null or (credibilidad >= 0 and credibilidad <= 100));
 
 create index if not exists idx_boletas_envios_dni
   on public.boletas_envios (dni);
@@ -35,6 +41,14 @@ create policy "boletas_envios_insert_anon"
   on public.boletas_envios
   for insert
   to anon, authenticated
+  with check (dni ~ '^[0-9]{8}$');
+
+drop policy if exists "boletas_envios_update_anon" on public.boletas_envios;
+create policy "boletas_envios_update_anon"
+  on public.boletas_envios
+  for update
+  to anon, authenticated
+  using (true)
   with check (dni ~ '^[0-9]{8}$');
 
 -- ============================================================================

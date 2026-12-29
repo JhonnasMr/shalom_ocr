@@ -18,6 +18,7 @@ REGLAS OBLIGATORIAS:
    - "box": [ymin, xmin, ymax, xmax] en escala 0..1000 del bloque "DATOS DEL DESTINATARIO". Si no aparece, devuelve [0,0,0,0].
    - "dni": exactamente los 8 dígitos del DNI del destinatario (sin espacios, guiones ni letras). Si no se ve claramente, devuelve "".
    - "nombre_principal": nombre completo del destinatario en MAYÚSCULAS, sin tildes ni caracteres raros (ej: "ALEGRIA MONRROY JENNY ELIZABETH"). Si no se ve claramente, devuelve "".
+   - "credibilidad": entero de 0 a 100 indicando qué tan seguro estás de que el DNI (8 dígitos) y el nombre fueron leídos sin errores. Usa 95-100 solo si el texto es totalmente nítido y sin ambigüedad; 70-94 si hay ligera borrosidad, sombra, inclinación o algún carácter dudoso; 0-69 si está muy borroso, recortado, reflejado o incompleto.
 5. No confundas el número de Teléfono (9 dígitos) con el DNI (8 dígitos).
 6. Responde EXCLUSIVAMENTE JSON válido.`;
 
@@ -26,9 +27,10 @@ La imagen ya está recortada en el bloque "DATOS DEL DESTINATARIO".
 
 REGLAS OBLIGATORIAS:
 1. Lee ÚNICAMENTE "dni" (exactamente 8 dígitos, sin espacios ni guiones; NO confundir con teléfono de 9 dígitos) y "nombre_principal" (MAYÚSCULAS, sin tildes ni caracteres raros).
-2. IGNORA "DATOS DEL REMITENTE", teléfonos, direcciones, QR, montos u otros datos.
-3. Si algún campo no se ve claramente, devuelve "".
-4. Responde EXCLUSIVAMENTE JSON válido.`;
+2. Incluye "credibilidad": entero de 0 a 100 indicando qué tan seguro estás de la lectura exacta del DNI y nombre (95-100 si es totalmente nítido; 70-94 si hay leve duda; 0-69 si está borroso o incompleto).
+3. IGNORA "DATOS DEL REMITENTE", teléfonos, direcciones, QR, montos u otros datos.
+4. Si algún campo no se ve claramente, devuelve "".
+5. Responde EXCLUSIVAMENTE JSON válido.`;
 
 type Bbox1000 = [number, number, number, number];
 
@@ -36,7 +38,42 @@ interface OcrResult {
   dni: string;
   nombre_principal: string;
   box: Bbox1000 | null;
+  credibilidad: number;
   elapsed_ms?: number;
+}
+
+function sanitizeCredibilidad(
+  raw: unknown,
+  dni: string,
+  nombre: string
+): number {
+  const validDni = /^\d{8}$/.test(dni);
+  let score: number;
+
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    score = raw;
+  } else if (typeof raw === "string" && raw.trim() !== "") {
+    const parsedNum = Number(raw.replace("%", "").trim());
+    score = Number.isFinite(parsedNum) ? parsedNum : validDni ? (nombre ? 85 : 70) : 30;
+  } else {
+    score = validDni ? (nombre ? 85 : 70) : 30;
+  }
+
+  // Si el valor vino en escala 0..1 lo pasamos a 0..100
+  if (score > 0 && score <= 1) {
+    score *= 100;
+  }
+
+  score = Math.max(0, Math.min(100, Math.round(score)));
+
+  // Reglas de coherencia: nunca reportar alta credibilidad si el DNI no tiene 8 dígitos
+  if (!validDni) {
+    score = Math.min(score, dni.length > 0 ? 45 : 15);
+  } else if (!nombre) {
+    score = Math.min(score, 75);
+  }
+
+  return score;
 }
 
 function sanitizeBox(raw: unknown): Bbox1000 | null {
@@ -82,10 +119,14 @@ function parseOcrJson(rawText: string): OcrResult {
       ? parsed.nombre
       : "";
 
+  const cleanedDni = cleanDni(rawDni);
+  const cleanedNombre = normalizeNombreDisplay(rawNombre);
+
   return {
-    dni: cleanDni(rawDni),
-    nombre_principal: normalizeNombreDisplay(rawNombre),
+    dni: cleanedDni,
+    nombre_principal: cleanedNombre,
     box: sanitizeBox(parsed.box),
+    credibilidad: sanitizeCredibilidad(parsed.credibilidad, cleanedDni, cleanedNombre),
   };
 }
 
@@ -112,16 +153,18 @@ async function runGeminiOcr(
           },
           dni: { type: "string" },
           nombre_principal: { type: "string" },
+          credibilidad: { type: "integer" },
         },
-        required: ["box", "dni", "nombre_principal"],
+        required: ["box", "dni", "nombre_principal", "credibilidad"],
       }
     : {
         type: "object",
         properties: {
           dni: { type: "string" },
           nombre_principal: { type: "string" },
+          credibilidad: { type: "integer" },
         },
-        required: ["dni", "nombre_principal"],
+        required: ["dni", "nombre_principal", "credibilidad"],
       };
 
   const response = await fetch(endpoint, {
@@ -137,7 +180,7 @@ async function runGeminiOcr(
       system_instruction: isAuto ? AUTO_OCR_SYSTEM_PROMPT : CROP_OCR_SYSTEM_PROMPT,
       generation_config: {
         thinking_level: "minimal",
-        max_output_tokens: isAuto ? 180 : 120,
+        max_output_tokens: isAuto ? 200 : 140,
       },
       input: [
         {
@@ -149,8 +192,8 @@ async function runGeminiOcr(
         {
           type: "text",
           text: isAuto
-            ? "Ubica DATOS DEL DESTINATARIO y devuelve JSON con box, dni y nombre_principal."
-            : "Devuelve JSON con dni y nombre_principal.",
+            ? "Ubica DATOS DEL DESTINATARIO y devuelve JSON con box, dni, nombre_principal y credibilidad (0..100)."
+            : "Devuelve JSON con dni, nombre_principal y credibilidad (0..100).",
         },
       ],
       response_format: {
@@ -229,8 +272,8 @@ async function runOpenAiOcr(
             {
               type: "text",
               text: isAuto
-                ? "Ubica DATOS DEL DESTINATARIO y devuelve JSON con box ([ymin,xmin,ymax,xmax] 0..1000), dni y nombre_principal."
-                : "Extrae solo dni y nombre_principal del bloque DATOS DEL DESTINATARIO en formato JSON.",
+                ? "Ubica DATOS DEL DESTINATARIO y devuelve JSON con box ([ymin,xmin,ymax,xmax] 0..1000), dni, nombre_principal y credibilidad (0..100)."
+                : "Extrae solo dni, nombre_principal y credibilidad (0..100) del bloque DATOS DEL DESTINATARIO en formato JSON.",
             },
             {
               type: "image_url",

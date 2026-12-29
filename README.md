@@ -5,10 +5,10 @@ Aplicación web minimalista y rápida (Next.js App Router + Tailwind CSS) pensad
 ## 1. Configurar Supabase
 
 1. Abre el **SQL Editor** en tu proyecto de Supabase.
-2. Ejecuta el contenido completo de [`supabase/schema.sql`](./supabase/schema.sql). Esto crea:
-   - La tabla `public.boletas_envios` con validación de 8 dígitos para `dni` e índices.
+2. Ejecuta el contenido completo de [`supabase/schema.sql`](./supabase/schema.sql). Esto crea/actualiza:
+   - La tabla `public.boletas_envios` con validación de 8 dígitos para `dni`, columna opcional `credibilidad` (`0`–`100`) e índices.
    - El bucket `boletas` (público por defecto, máximo 10 MB, JPG/PNG/WebP).
-   - Políticas básicas de lectura/inserción para `boletas_envios` y `storage.objects`.
+   - Políticas básicas de lectura/inserción/actualización para `boletas_envios` y `storage.objects`.
 
 > Si configuras `SUPABASE_SERVICE_ROLE_KEY` en el servidor, puedes endurecer o eliminar las políticas `anon` después de probar.
 
@@ -54,9 +54,12 @@ La cámara (`capture="environment"`) funciona directo en móviles usando **HTTPS
 ## Estructura
 
 - `src/app/page.tsx` – Página principal minimalista.
-- `src/components/ReceiptScanner.tsx` – Flujo de 4 pasos: Foto → Recorte → Confirmación → Guardado.
-- `src/components/CropSelector.tsx` – Recuadro rojo interactivo táctil preposicionado en `DATOS DEL DESTINATARIO`.
-- `src/components/ConfirmForm.tsx` – Vista previa, edición de DNI/nombre y botón **Guardar en Supabase**.
-- `src/app/api/ocr/route.ts` – Endpoint server-side que envía **solo el recorte** al modelo multimodal con prompt estricto JSON.
+- `src/components/ReceiptScanner.tsx` – Navegación entre **Individual**, **Carga masiva** y **Boletas**.
+- `src/components/BulkUploader.tsx` – Subida múltiple con OCR automático en lotes, barra de progreso y corrección inline.
+- `src/components/BoletasList.tsx` – Lista de boletas subidas con filtro, `%` de credibilidad y edición manual inline de DNI y nombre.
+- `src/components/CropSelector.tsx` – Recuadro rojo interactivo táctil (respaldo manual).
+- `src/components/ConfirmForm.tsx` – Vista previa, `%` de credibilidad, edición de DNI/nombre y botón **Confirmar y guardar**.
+- `src/app/api/ocr/route.ts` – Endpoint server-side que ubica y lee `DATOS DEL DESTINATARIO` devolviendo `dni`, `nombre_principal`, `box` y `credibilidad`.
 - `src/app/api/save/route.ts` – Endpoint server-side que sube la foto completa (sin colisiones) e inserta el registro en `boletas_envios`.
+- `src/app/api/boletas/route.ts` y `src/app/api/boletas/[id]/route.ts` – Listado y edición manual de boletas en Supabase.
 - `supabase/schema.sql` – SQL exacto para tabla y bucket.

@@ -32,12 +32,30 @@ function generateShortSuffix(): string {
   return randomBytes(2).toString("hex").toUpperCase();
 }
 
+function parseCredibilidad(raw: FormDataEntryValue | null): number | null {
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.max(0, Math.min(100, Math.round(num)));
+}
+
+function isMissingCredibilidadColumn(error: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  const msg = (error.message || "").toLowerCase();
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    (msg.includes("credibilidad") && (msg.includes("column") || msg.includes("schema cache")))
+  );
+}
+
 export async function POST(request: Request) {
   try {
     const formData = await request.formData();
     const file = formData.get("image");
     const rawDni = formData.get("dni");
     const rawNombre = formData.get("nombre_principal");
+    const credibilidad = parseCredibilidad(formData.get("credibilidad"));
 
     if (!(file instanceof File)) {
       return NextResponse.json(
@@ -134,16 +152,38 @@ export async function POST(request: Request) {
       .getPublicUrl(uploadedPath);
     const publicUrl = publicUrlData?.publicUrl ?? null;
 
-    const { data: insertedRow, error: dbError } = await supabase
+    let credibilidadColumnMissing = false;
+    let { data: insertedRow, error: dbError } = await supabase
       .from("boletas_envios")
       .insert({
         dni,
         nombre_principal: nombrePrincipal,
         storage_path: uploadedPath,
         public_url: publicUrl,
+        ...(credibilidad !== null ? { credibilidad } : {}),
       })
-      .select("id, dni, nombre_principal, storage_path, public_url, created_at")
+      .select("id, dni, nombre_principal, storage_path, public_url, credibilidad, created_at")
       .single();
+
+    // Compatibilidad retroactiva si aún no se ejecutó el ALTER TABLE para `credibilidad`
+    if (dbError && isMissingCredibilidadColumn(dbError)) {
+      credibilidadColumnMissing = true;
+      const fallback = await supabase
+        .from("boletas_envios")
+        .insert({
+          dni,
+          nombre_principal: nombrePrincipal,
+          storage_path: uploadedPath,
+          public_url: publicUrl,
+        })
+        .select("id, dni, nombre_principal, storage_path, public_url, created_at")
+        .single();
+
+      insertedRow = fallback.data
+        ? { ...fallback.data, credibilidad }
+        : null;
+      dbError = fallback.error;
+    }
 
     if (dbError) {
       // Limpia el archivo huérfano si falló el registro en base de datos
@@ -159,6 +199,7 @@ export async function POST(request: Request) {
         record: insertedRow,
         storage_path: uploadedPath,
         public_url: publicUrl,
+        credibilidad_column_missing: credibilidadColumnMissing,
       },
       { status: 201 }
     );

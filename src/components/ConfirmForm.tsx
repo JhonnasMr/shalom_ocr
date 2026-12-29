@@ -7,12 +7,14 @@ import {
   isValidDni,
   normalizeNombreDisplay,
 } from "@/lib/sanitize";
+import { getCredibilidadMeta } from "@/lib/types";
 
 interface ConfirmFormProps {
   fullPhotoUrl: string;
   cropPreviewUrl: string | null;
   dni: string;
   nombrePrincipal: string;
+  credibilidad: number | null;
   ocrElapsedMs: number | null;
   ocrWarning: string | null;
   onDniChange: (value: string) => void;
@@ -29,6 +31,7 @@ export default function ConfirmForm({
   cropPreviewUrl,
   dni,
   nombrePrincipal,
+  credibilidad,
   ocrElapsedMs,
   ocrWarning,
   onDniChange,
@@ -43,6 +46,7 @@ export default function ConfirmForm({
 
   const cleanedDni = cleanDni(dni);
   const dniOk = isValidDni(cleanedDni);
+  const credMeta = getCredibilidadMeta(credibilidad);
   const previewFileName = `${buildBaseFilename(
     dniOk ? cleanedDni : "00000000",
     nombrePrincipal
@@ -78,16 +82,24 @@ export default function ConfirmForm({
 
         {/* Barra de estado / acceso rápido al ajuste manual */}
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
-          <div className="flex items-center gap-2 truncate">
-            {ocrElapsedMs !== null && !ocrWarning ? (
-              <span className="inline-flex shrink-0 items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                Leído en {(ocrElapsedMs / 1000).toFixed(1)} s
+          <div className="flex flex-wrap items-center gap-1.5">
+            {credibilidad !== null && (
+              <span
+                className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-bold ${credMeta.className}`}
+                title="Nivel de credibilidad estimado del OCR"
+              >
+                Credibilidad {credMeta.label}
               </span>
-            ) : (
+            )}
+            {ocrElapsedMs !== null && !ocrWarning ? (
+              <span className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                {(ocrElapsedMs / 1000).toFixed(1)} s
+              </span>
+            ) : credibilidad === null ? (
               <span className="truncate">
                 Se guardará la <strong className="text-slate-800">foto completa</strong>.
               </span>
-            )}
+            ) : null}
           </div>
           <button
             type="button"
