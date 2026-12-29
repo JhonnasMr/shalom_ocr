@@ -5,6 +5,7 @@ import CropSelector from "@/components/CropSelector";
 import ConfirmForm from "@/components/ConfirmForm";
 import BulkUploader from "@/components/BulkUploader";
 import BoletasList from "@/components/BoletasList";
+import PwaRegistrar from "@/components/PwaRegistrar";
 import {
   CropBox,
   DEFAULT_CROP_BOX,
@@ -370,15 +371,28 @@ export default function ReceiptScanner() {
   const savedCredMeta = getCredibilidadMeta(savedRecord?.credibilidad);
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col px-4 py-5">
-      {/* Encabezado minimalista */}
+    <main className="safe-app-padding mx-auto flex min-h-[100dvh] w-full max-w-lg flex-col">
+      {/* Banner / registro PWA instalable */}
+      <PwaRegistrar />
+
+      {/* Encabezado minimalista con logo */}
       <header className="mb-4 text-center">
-        <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
-          Registro de Boletas
-        </h1>
-        <p className="mt-0.5 text-xs text-slate-500">
-          OCR automático de <strong className="text-slate-700">DATOS DEL DESTINATARIO</strong>
-        </p>
+        <div className="flex items-center justify-center gap-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/icon.svg"
+            alt="Logo Registro de Boletas"
+            className="h-9 w-9 shrink-0 rounded-xl shadow-sm"
+          />
+          <div className="text-left">
+            <h1 className="text-lg font-extrabold leading-tight tracking-tight text-slate-900">
+              Registro de Boletas
+            </h1>
+            <p className="text-[11px] leading-tight text-slate-500">
+              OCR automático de <strong className="text-slate-700">DATOS DEL DESTINATARIO</strong>
+            </p>
+          </div>
+        </div>
 
         {/* Navegación por pestañas */}
         <nav

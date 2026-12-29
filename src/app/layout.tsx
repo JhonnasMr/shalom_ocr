@@ -2,16 +2,36 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  applicationName: "Registro de Boletas",
   title: "Registro de Boletas | OCR Destinatario",
   description:
-    "Captura la foto de una boleta de envío, extrae solo DNI y nombre del destinatario con OCR y guarda en Supabase.",
+    "Captura boletas de envío, extrae automáticamente DNI y nombre del destinatario con OCR y guarda en Supabase.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Boletas",
+  },
+  formatDetection: {
+    telephone: false,
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
-  themeColor: "#f8fafc",
+  viewportFit: "cover",
+  themeColor: "#dc2626",
 };
 
 export default function RootLayout({
