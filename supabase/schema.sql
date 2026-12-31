@@ -80,3 +80,18 @@ create policy "boletas_storage_insert"
   for insert
   to anon, authenticated
   with check (bucket_id = 'boletas');
+
+drop policy if exists "boletas_storage_update" on storage.objects;
+create policy "boletas_storage_update"
+  on storage.objects
+  for update
+  to anon, authenticated
+  using (bucket_id = 'boletas')
+  with check (bucket_id = 'boletas');
+
+drop policy if exists "boletas_storage_delete" on storage.objects;
+create policy "boletas_storage_delete"
+  on storage.objects
+  for delete
+  to anon, authenticated
+  using (bucket_id = 'boletas');

@@ -275,6 +275,13 @@ export default function BoletasList({
                           {record.nombre_principal || "SIN_NOMBRE"}
                         </p>
 
+                        <p
+                          className="truncate font-mono text-[10px] text-slate-400"
+                          title={record.storage_path}
+                        >
+                          {record.storage_path}
+                        </p>
+
                         <div className="flex items-center justify-between gap-2 pt-1">
                           <span className="text-[11px] text-slate-400">
                             {formatDate(record.created_at)}
